@@ -17,8 +17,11 @@ _REF = re.compile(r"\{(L[0-9]+)\}")
 _DATE = re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])")
 _RAW_NUMBER = re.compile(
     r"(?<![A-Za-z0-9])(?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])"
-    r"|[0-9]+(?:\.[0-9]+)?[^\S\r\n]*[원만억천%])"
+    r"|[0-9]+(?:\.[0-9]+)?[^\S\r\n]*[원만억천%]"
+    r"|[0-9]{5,})"
 )
+# 등기 접수번호("제10001호")와 주민등록번호(응답에서 가림)는 금액이 아니므로 숫자 검사에서 뺀다.
+_NOT_AMOUNT = re.compile(r"제[^\S\r\n]*[0-9]+[^\S\r\n]*호|(?<![0-9])[0-9]{6}-[0-9]{7}(?![0-9])")
 _SECTION = re.compile(r"^[ \t]*##[ \t]+([^\n]*)$", re.MULTILINE)
 _QUESTION_TAGS = re.compile(r"(?:\[R[0-9]+\][ \t]*)+$")
 _REQUEST_ID = re.compile(r"\[(R[0-9]+)\]")
@@ -122,7 +125,7 @@ def check(suggestion: str, review_input: str) -> dict:
     clauses = _clauses(section5)
     violations = []
 
-    if _RAW_NUMBER.search(_DATE.sub(" ", suggestion)):
+    if _RAW_NUMBER.search(_NOT_AMOUNT.sub(" ", _DATE.sub(" ", suggestion))):
         violations.append({"kind": "raw_number", "detail": "금액·비율은 원장 참조로 적어 주세요."})
     for ref in dict.fromkeys(_REF.findall(suggestion)):
         if ref not in by_ref:
@@ -150,7 +153,7 @@ def check(suggestion: str, review_input: str) -> dict:
             violations.append({
                 "kind": "official_clause_altered", "detail": f"[{row.id}]에 공식 원문을 그대로 넣어 주세요.",
             })
-    if any(phrase in section4 or phrase in section5 for phrase in EFFECT_GUARANTEE):
+    if any(phrase in suggestion for phrase in EFFECT_GUARANTEE):
         violations.append({"kind": "effect_guarantee", "detail": "효력을 단정하는 표현이 있습니다."})
 
     def replace_refs(text: str) -> str:

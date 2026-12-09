@@ -258,7 +258,8 @@ def ref_band(terms: ContractTerms, price: RuleOut, senior: RuleOut) -> RuleOut:
 
     scale = lower.denominator
     assert scale is not None and lower.numerator is not None and upper.numerator is not None
-    ratio = (terms.deposit + senior_won) * scale // price_won
+    # 올림으로 구해야 경계 비교가 실제 비율과 같아진다(70.01%를 70% 이하로 두지 않음).
+    ratio = -(-(terms.deposit + senior_won) * scale // price_won)
     if ratio <= lower.numerator:
         band = f"{format_permille(lower.numerator)} 이하"
     elif ratio <= upper.numerator:
@@ -268,7 +269,7 @@ def ref_band(terms: ContractTerms, price: RuleOut, senior: RuleOut) -> RuleOut:
     return RuleOut(None, (
         _deposit(terms),
         _entry("ref.band", band, ratio, unit="천분율",
-               formula=f"({{deposit}} + {{senior.total}}) × {scale} // {{price.hug}}",
+               formula=f"({{deposit}} + {{senior.total}}) × {scale} ÷ {{price.hug}} (올림)",
                inputs=("deposit", "senior.total", "price.hug"), criteria=(lower.id, upper.id)),
     ))
 

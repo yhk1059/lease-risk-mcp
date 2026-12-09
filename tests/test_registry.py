@@ -163,3 +163,23 @@ def test_reports_missing_fallback_fields_at_contract_heading():
     assert len(missing) == 2
     assert any("주택 유형" in error.message for error in missing)
     assert any("지역" in error.message for error in missing)
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        # 순위번호가 혼자 한 줄에 있으면 다음 등기가 앞 행에 흡수된다.
+        ["2", "근저당권설정 2022년5월10일 제30001호 채권최고액 금900,000,000원 근저당권자 가상은행"],
+        # 순위번호가 빠진 채 다음 등기가 이어지는 경우
+        ["근저당권설정 2022년5월10일 제30001호 채권최고액 금900,000,000원 근저당권자 가상은행"],
+    ],
+)
+def test_row_absorbing_another_registration_is_unread(second):
+    lines = list(enumerate([
+        "【을구】",
+        "1 근저당권설정 2021년5월10일 제20001호 채권최고액 금60,000,000원 근저당권자 가상은행",
+        *second,
+    ], start=1))
+    reg = parse_registry(lines)
+    assert reg.sections["을구"] == SectionState.INCOMPLETE
+    assert [number for number, _ in reg.unread_lines] == list(range(2, len(lines) + 1))

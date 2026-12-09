@@ -25,6 +25,7 @@ _REGION = re.compile(
 _RANK = r"[0-9]+(?:-[0-9]+)?"
 _CANCEL_PURPOSE = rf"{_RANK}\s*번\s*[가-힣][가-힣\s()]*?말소"
 _ROW_START = re.compile(rf"^({_RANK})\s+({_CANCEL_PURPOSE}|[가-힣][^\s]*)(?=\s|$)")
+_BARE_RANK = re.compile(rf"^{_RANK}$")
 _CANCEL_TARGET = re.compile(rf"^({_RANK})\s*번")
 _RECEIPT_DATE = re.compile(r"([0-9]{4})년\s*([0-9]{1,2})월\s*([0-9]{1,2})일")
 _RECEIPT_NO = re.compile(r"제\s*([0-9]+)\s*호")
@@ -104,7 +105,13 @@ def _read_rights(
                 parsed_amount = parse_amount(amount[0])
         except ValueError:
             invalid_value = True
-        if invalid_value:
+        # 순위번호만 있는 줄이 이어지거나 접수번호·금액이 두 번 나오면 다른 등기가 흡수된 것일 수 있다.
+        absorbed = (
+            any(_BARE_RANK.match(line.strip()) for _, line in group[1:])
+            or len(_RECEIPT_NO.findall(details)) > 1
+            or len(_AMOUNT.findall(details)) > 1
+        )
+        if invalid_value or absorbed:
             # 쪼개진 값도 원본 줄을 따라 확인할 수 있게 남긴다.
             unread.extend(group)
 

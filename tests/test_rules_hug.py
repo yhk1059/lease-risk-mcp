@@ -35,7 +35,7 @@ def _run(terms, reg):
     ("scenario", "expected_results", "expected_values"),
     [
         ("S1", ("통과", "통과", "통과", "통과"), {
-            "price.hug": 280_000_000, "H1.threshold": 252_000_000, "ref.band": 714,
+            "price.hug": 280_000_000, "H1.threshold": 252_000_000, "ref.band": 715,
         }),
         ("S2", ("위험", "통과", "통과", "통과"), {
             "price.hug": 210_000_000, "H1.threshold": 189_000_000,
@@ -201,3 +201,16 @@ def test_h3_cites_region_criterion_only_when_region_decides(load_input, deposit,
     terms, _ = _read_input(load_input("S1"))
     out = hug.rule_h3(terms.model_copy(update={"deposit": deposit}))
     assert ("METRO_REGION" in out.finding.criteria_refs) is cites_region
+
+
+@pytest.mark.parametrize(
+    ("extra_won", "band"),
+    [(0, "70% 이하"), (1, "80% 이하")],
+)
+def test_ref_band_compares_exact_ratio(load_input, extra_won, band):
+    terms, reg = _read_input(load_input("S1"))
+    price, senior = hug.house_price(terms), hug.senior_sum(reg)
+    price_won = next(entry.value for entry in price.entries if entry.key == "price.hug")
+    terms = terms.model_copy(update={"deposit": price_won * 7 // 10 + extra_won})
+    (entry,) = [e for e in hug.ref_band(terms, price, senior).entries if e.key == "ref.band"]
+    assert entry.item == band

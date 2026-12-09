@@ -179,3 +179,23 @@ def test_trust_clause_needs_trust_row_ref_and_substitutes_label(load_input, revi
     assert f"원장 {ref}" in result["suggestion_md"]
     broken = suggestion.replace(f"{{{ref}}}", "")
     assert kinds(check(broken, review_input)) == ["agreement_ref_missing"]
+
+
+@pytest.mark.parametrize("addition", ["## 8. 추가\n안전합니다", "## 8. 추가\n보장됩니다"])
+def test_effect_guarantee_is_checked_outside_sections(review_case, addition):
+    suggestion, review_input, *_ = review_case
+    result = check(suggestion + "\n" + addition, review_input)
+    assert kinds(result) == ["effect_guarantee"]
+    assert not result["ok"] and not result["suggestion_md"]
+
+
+@pytest.mark.parametrize("addition", ["보증금 150000000", "선순위 60000"])
+def test_bare_long_number_is_raw_number(review_case, addition):
+    suggestion, review_input, *_ = review_case
+    assert kinds(check(suggestion + "\n" + addition, review_input)) == ["raw_number"]
+
+
+@pytest.mark.parametrize("addition", ["접수 제10001호 근저당을 확인합니다.", "2027-01-15까지 확인합니다."])
+def test_receipt_number_and_date_are_not_raw_number(review_case, addition):
+    suggestion, review_input, *_ = review_case
+    assert check(suggestion + "\n" + addition, review_input)["ok"] is True

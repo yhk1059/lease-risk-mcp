@@ -75,11 +75,15 @@ def test_scenario_rows_and_agreements_are_deterministic(load_input, scenario, ho
 
 def test_request_basis_and_common_order(load_input):
     requests, _, _, _, _ = _build(load_input("S1"))
-    consent, broker, occupants, building, priority, reread = requests
-    assert [row.to for row in requests] == ["임대인", "중개사", "임대인", "중개사", "본인", "본인"]
+    consent, duty, broker, occupants, building, priority, reread = requests
+    assert [row.to for row in requests] == ["임대인", "임대인", "중개사", "임대인", "중개사", "본인", "본인"]
     assert consent.finding_ids == ("C1", "C3")
     assert consent.basis_kind == "법이 정한 동의 경로"
     assert consent.basis_ref == "주택임대차보호법 제3조의6 제4항·제3조의7 단서"
+    assert (duty.when, duty.to, duty.finding_ids) == ("계약 시", "임대인", ("C1", "C3"))
+    assert duty.basis_kind == "법정 의무"
+    assert duty.basis_ref == "주택임대차보호법 제3조의7"
+    assert "납세증명서" in duty.what
     assert broker.basis_kind == "법정 의무"
     assert broker.basis_ref == "공인중개사법 제25조"
     assert "중개가 완성되기 전" in broker.check

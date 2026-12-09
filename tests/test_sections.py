@@ -96,7 +96,7 @@ def test_sections_for_scenarios(load_input, scenario, summary, risk_count, check
     if scenario == "S1":
         assert "### 이 집의 등기부 때문에\n\n해당 없음" in requests
         assert "권리 없음 명시" in read
-        assert "80% 이하 (71.4%)" in verdict and "71.4%" in ledger
+        assert "80% 이하 (71.5%)" in verdict and "71.5%" in ledger
     if scenario in ("S2", "S11"):
         assert "1억 2,900만 원" in verdict and "129,000,000원" in ledger
         assert "2,100만 원" in verdict and "21,000,000원" in ledger
