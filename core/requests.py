@@ -1,0 +1,119 @@
+from dataclasses import dataclass
+from typing import Literal
+
+from core.models import Result
+
+
+@dataclass(frozen=True)
+class RequestTemplate:
+    rule: str
+    results: tuple[Result, ...]
+    group: Literal["이 집의 등기부 때문에", "모든 집 공통"]
+    when: Literal["계약 전", "계약 시", "잔금 전"]
+    to: Literal["임대인", "중개사", "본인"]
+    what: str
+    basis_kind: str
+    basis_ref: str
+    check: str
+    source_note: str
+    related_rules: tuple[str, ...] = ()
+
+
+_HOUSE = "이 집의 등기부 때문에"
+_COMMON = "모든 집 공통"
+_MOLIT = "국토부 안심계약 3·3·3 체크리스트"
+_HUG = "HUG 전세보증금반환보증 상품개요"
+_RISK = (Result.RISK,)
+_CHECK = (Result.NEEDS_CHECK,)
+_UNDETERMINED = (Result.UNDETERMINED,)
+
+H1_WITHOUT_MORTGAGE = RequestTemplate(
+    "H1", _RISK, _HOUSE, "계약 전", "임대인",
+    "보증금 조정 협의", "당사자 합의", "특약",
+    "보증금 조정이나 남아 있는 선순위채권 정리로 H1 산식을 맞출 수 있는지 확인",
+    "1-2·6-5",
+)
+
+
+def _supplement(rule: str, what: str, check: str, source_note: str) -> RequestTemplate:
+    return RequestTemplate(
+        rule, _UNDETERMINED, _HOUSE, "계약 전", "본인", what,
+        "근거 확인 필요", "", check, source_note,
+    )
+
+
+REQUEST_TEMPLATES = (
+    RequestTemplate(
+        "H1", _RISK, _HOUSE, "계약 전", "임대인",
+        "을구 근저당의 잔금일 상환·말소 계획", "당사자 합의", "특약",
+        "상환과 말소 일정, 잔금일 등기부에 말소가 반영됐는지 확인", "1-2·6-5",
+    ),
+    _supplement("H1", "을구·주택가격 입력 보완", "을구 원문과 주택가격의 금액·근거 확인", "1-2"),
+    RequestTemplate(
+        "H2", _RISK, _HOUSE, "계약 전", "임대인",
+        "선순위채권 정리 계획", "당사자 합의", "특약",
+        "정리 대상과 일정, 잔금일 등기부의 권리관계 확인", "1-2·6-5",
+    ),
+    _supplement("H2", "을구·주택가격 입력 보완", "을구 원문과 주택가격의 금액·근거 확인", "1-2"),
+    RequestTemplate(
+        "H3", _RISK, _HOUSE, "계약 전", "본인",
+        "환산 보증금과 계약 조건 확인", "공식 권고", _HUG,
+        "보증금·월세와 주택 소재 지역에 적용되는 보증 한도 확인", "1-2·6-3",
+    ),
+    _supplement("H3", "환산 보증금의 적용 기준 확인", "주택 소재 지역과 그 지역에 적용되는 한도 확인", "1-2·6-3"),
+    RequestTemplate(
+        "H4", _RISK, _HOUSE, "계약 전", "임대인",
+        "가압류 등 권리침해 기재의 해제 여부와 증빙", "당사자 합의", "특약",
+        "해제 대상과 일정, 잔금일 등기부에 해제가 반영됐는지 확인", "1-2·6-5",
+    ),
+    _supplement("H4", "갑구 입력 보완", "갑구 원문에서 권리침해 기재 확인", "1-2"),
+    RequestTemplate(
+        "T1", _CHECK, _HOUSE, "계약 전", "임대인",
+        "신탁원부와 수탁자의 임대 동의", "공식 권고", _MOLIT,
+        "수탁자와 임대 권한, 동의가 적용되는 호실과 계약 조건 확인", "1-1·1-5",
+    ),
+    _supplement("T1", "갑구 입력 보완", "갑구 원문에서 신탁 기재 확인", "1-5"),
+    RequestTemplate(
+        "O1", _RISK, _HOUSE, "계약 전", "임대인",
+        "등기부 소유자와 계약 상대가 다른 이유와 계약 권한", "공식 권고", _MOLIT,
+        "등기부 소유자 본인과 계약 상대의 대리 여부·권한 범위 확인", "1-1",
+    ),
+    RequestTemplate(
+        "O1", _CHECK, _HOUSE, "계약 시", "임대인",
+        "신분증으로 소유자 본인 확인", "공식 권고", _MOLIT,
+        "신분증 진위와 등기부 소유자 이름 일치 여부 확인", "1-1",
+    ),
+    _supplement("O1", "갑구·임대인 입력 보완", "갑구 소유자와 계약서에 적힌 임대인 이름 확인", "1-1"),
+    RequestTemplate(
+        "C1", _CHECK, _COMMON, "계약 전", "임대인",
+        "확정일자 부여현황 정보 제공 요청과 미납 국세·지방세 열람 동의",
+        "법이 정한 동의 경로", "주택임대차보호법 제3조의6 제4항·제3조의7 단서",
+        "확정일자·차임·보증금과 국세·지방세 미납 여부 확인", "6-1", related_rules=("C3",),
+    ),
+    RequestTemplate(
+        "C1", _CHECK, _COMMON, "계약 시", "중개사",
+        "권리관계 확인·설명과 근거자료", "법정 의무", "공인중개사법 제25조",
+        "중개가 완성되기 전에 선순위 권리관계와 설명의 근거가 되는 자료 확인",
+        "6-2", related_rules=("C2", "C3"),
+    ),
+    RequestTemplate(
+        "C2", _CHECK, _COMMON, "계약 전", "임대인",
+        "전입세대확인서", "공식 권고", _MOLIT,
+        "계약 대상 주택의 기존 전입세대 확인", "1-1·6-2",
+    ),
+    RequestTemplate(
+        "C4", _CHECK, _COMMON, "계약 전", "중개사",
+        "위반건축물 여부", "공식 권고", _MOLIT,
+        "건축물대장의 위반건축물 표시 확인", "1-1",
+    ),
+    RequestTemplate(
+        "P1", _CHECK, _COMMON, "계약 전", "본인",
+        "최우선변제 대상 여부 확인", "근거 확인 필요", "",
+        "지역·보증금과 선순위 담보물권 설정일에 적용되는 기준 확인", "1-4",
+    ),
+    RequestTemplate(
+        "D1", _CHECK, _COMMON, "잔금 전", "본인",
+        "등기부 다시 떼서 바뀐 것 확인", "공식 권고", _MOLIT,
+        "갑구·을구의 소유권과 담보권 등 권리관계가 바뀌었는지 확인", "1-1",
+    ),
+)
