@@ -18,14 +18,38 @@ _TERMS = {
         "근저당권이 담보하는 채권의 상한입니다. 등기부에 표시되며 실제 남은 빚은 별도로 확인해야 합니다.",
         _HUG,
     ),
+    **{
+        term: (
+            f"갑구에 적히는 권리침해 기재의 하나입니다. HUG는 갑구에 {term} 기재가 있으면 "
+            "전세보증금반환보증 가입을 받지 않습니다.",
+            _HUG,
+        )
+        for term in ("압류", "가압류", "가처분", "경매개시결정")
+    },
 }
+# 등기부의 등기목적 표기("근저당권설정", "임의경매개시결정")를 사전의 용어로 맞춘다.
+_PREFIXES = ("임의", "강제")
+_SUFFIXES = ("설정", "등기", "권")
+
+
+def _lookup(term: str) -> tuple[str, str] | None:
+    key = term.strip()
+    for prefix in _PREFIXES:
+        key = key.removeprefix(prefix)
+    if key in _TERMS:
+        return _TERMS[key]
+    for suffix in _SUFFIXES:
+        key = key.removesuffix(suffix)
+        if key in _TERMS:
+            return _TERMS[key]
+    return None
 
 
 def explain(terms: list[str]) -> list[dict]:
     """입력 순서대로 출처가 있는 용어 풀이를 돌려준다."""
     explanations = []
     for term in terms:
-        definition = _TERMS.get(term.strip())
+        definition = _lookup(term)
         if definition is None:
             explanations.append({"term": term, "plain": None, "source": None, "unknown": True})
         else:
