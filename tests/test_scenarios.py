@@ -53,7 +53,8 @@ def test_lease_scenarios(load_input, scenario, changes, house_rules, agreement_r
     assert [row["id"] for row in first["agreements"]] == [row["id"] for row in agreements]
     assert first["refs"] == analysis.refs
     house = [row for row in requests if row["group"] == "이 집의 등기부 때문에"]
-    assert [row["finding_ids"] for row in house] == [[rule] for rule in house_rules]
+    expected = [list(house_rules)] if scenario == "S9" else [[rule] for rule in house_rules]
+    assert [row["finding_ids"] for row in house] == expected
     assert all(row["to"] == ("본인" if scenario == "S9" else "임대인") for row in house)
     assert [row["id"] for row in requests] == [f"R{i}" for i in range(1, len(requests) + 1)]
     common = [row for row in requests if row["group"] == "모든 집 공통"]
@@ -87,7 +88,7 @@ def test_lease_scenarios(load_input, scenario, changes, house_rules, agreement_r
     if scenario == "S1":
         assert amounts["HUG 산정 주택가격"] == 280_000_000
         assert amounts["H1 기준액"] == 252_000_000
-        assert amounts["80% 이하"] == 715
+        assert amounts["참고 구간 · 80% 이하"] == 715
         assert "권리 없음 명시" in sections["read"]
     if scenario == "S3":
         assert "가압류" in house[0]["what"]

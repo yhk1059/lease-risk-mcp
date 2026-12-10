@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, cast
 
 from core.masking import mask
 from core.models import Agreement, Finding, LedgerLine, RequestRow, Result
+from core.requests import object_particle
 from core.money import format_korean, format_permille
 from review.phrases import CONTRADICTS_RISK, EFFECT_GUARANTEE
 
@@ -109,18 +110,24 @@ def _violations(
     return violations
 
 
+_FALLBACK_NOTICE = "AI 문안이 검사를 통과하지 못해 기본 문안을 보여 드려요."
+_CLAUSE_NOTICE = "넣기 전에 중개사·전문가 확인"
+
+
 def _draft_fallback(requests: list[RequestRow], agreements: list[Agreement]) -> str:
-    parts = ["AI 제안 검사 미통과"]
+    parts = [_FALLBACK_NOTICE]
     for heading, recipient in _RECIPIENT_HEADINGS.items():
         questions = [
-            f"- 요청 항목 ‘{row.what}’을 받을 수 있을까요?"
+            f"{row.what}{object_particle(row.what)} 확인해 주실 수 있을까요? [{row.id}]"
             for row in requests if row.to == recipient
         ]
         if questions:
             parts.extend(("", heading, "", *questions))
-    parts.extend(("", _CLAUSE_HEADING, "", "AI 초안 검사 미통과"))
+    parts.extend(("", _CLAUSE_HEADING, "", _CLAUSE_NOTICE))
     for row in agreements:
-        parts.append(f"[{row.id}]- {row.condition_md}")
+        # 꼬리표 정리가 목록 기호와 "(공식 원문 확인 필요)"를 다시 붙인다.
+        condition = row.condition_md.removeprefix("제안: ").removesuffix(" (공식 원문 확인 필요)")
+        parts.append(f"[{row.id}] {condition}")
         if row.official_clause_text:
             parts.append(row.official_clause_text)
     return "\n".join(parts)
@@ -154,7 +161,8 @@ def _clean_draft(
         lambda match: "" if match[1] in by_ref and by_ref[match[1]].value is None else match[0], text,
     )
     text = _REF.sub(lambda match: _draft_value(by_ref[match[1]]) if match[1] in by_ref else match[0], text)
-    return "\n".join(line.strip() for line in text.splitlines())
+    # 줄 앞 꼬리표를 지우면 목록 기호 뒤에 빈칸이 하나 더 남는다.
+    return "\n".join(re.sub(r"^- {2,}", "- ", line.strip()) for line in text.splitlines())
 
 
 def _is_tagged_line(line: str, known_tags: set[str]) -> bool:
@@ -220,7 +228,7 @@ def check_draft(suggestion: str, analysis: "Analysis") -> dict:
     result = cast(dict, mask(result, analysis.names))
     if not _within_budget(result):
         result["fallback_md"] = (
-            "AI 제안 검사 미통과\n\nAI 초안 검사 미통과\n\n"
+            f"{_FALLBACK_NOTICE}\n\n"
             "대체 문안이 길어요. 첫 줄에 `자세히`를 붙여 다시 보내 요청표 전체를 확인해 주세요."
         )
     return result

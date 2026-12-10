@@ -64,11 +64,11 @@ def test_sections_for_scenarios(
     assert runs[0] == runs[1] == runs[2]
     sections, refs = runs[0]
     headings = {
-        "requests": "## 1. 받아야 할 것",
-        "verdict": "## 2. 판정 결과",
-        "ledger": "## 3. 근거 원장",
-        "read": "## 6. 읽은 입력",
-        "notice": "## 7. 안내",
+        "requests": "## 받아야 할 것",
+        "verdict": "## 판정 결과",
+        "ledger": "## 근거 원장",
+        "read": "## 읽은 입력",
+        "notice": "## 안내",
     }
     assert list(sections) == list(headings)
     for key, heading in headings.items():
@@ -77,6 +77,7 @@ def test_sections_for_scenarios(
     requests, verdict, ledger, read, notice = sections.values()
     assert f"위험 {risk_count}개 · 확인 필요 {check_count}개 · {summary}" in requests
     assert "읽지 못한 줄 0개" in requests
+    assert "절)" not in requests
     for key, label, count in (
         ("summary.risk", "위험 건수", risk_count),
         ("summary.check", "확인 필요 건수", check_count),

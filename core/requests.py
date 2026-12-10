@@ -35,6 +35,14 @@ H1_WITHOUT_MORTGAGE = RequestTemplate(
 )
 
 
+def object_particle(word: str) -> str:
+    """한글 단어 끝 글자의 받침으로 목적격 조사 을/를을 고른다."""
+    last = word.rstrip()[-1]
+    if not "가" <= last <= "힣":
+        return "를"
+    return "을" if (ord(last) - ord("가")) % 28 else "를"
+
+
 def _supplement(rule: str, what: str, check: str, source_note: str) -> RequestTemplate:
     return RequestTemplate(
         rule, _UNDETERMINED, _HOUSE, "계약 전", "본인", what,
@@ -42,19 +50,40 @@ def _supplement(rule: str, what: str, check: str, source_note: str) -> RequestTe
     )
 
 
+# H1·H2를 판정하지 못한 원인. 두 판정의 보완 요청은 한 행으로 묶는다.
+SENIOR_GAPS = {
+    "price": ("계약 조건에 주택가격이 없어요", "주택가격", "주택가격 근거(KB시세·공동주택가격 등)와 금액"),
+    "eulgu": ("을구를 다 읽지 못했어요", "을구 전체", "말소사항 포함 등기부의 을구와 권리 금액"),
+}
+
+
+def senior_gap_request(rule: str, causes: tuple[str, ...]) -> RequestTemplate:
+    labels = "과 ".join(SENIOR_GAPS[cause][1] for cause in causes)
+    inputs = " · ".join(SENIOR_GAPS[cause][2] for cause in causes)
+    return _supplement(
+        rule, f"{labels}{object_particle(labels)} 넣어 다시 점검",
+        f"{inputs}{object_particle(inputs)} 넣어 다시 점검", "1-2",
+    )
+
+
+# 갑구에 신탁이 있으면 등기부 소유자는 수탁자라 신분증 확인 대신 계약 권한을 묻는다.
+O1_CHECK_WITH_TRUST = RequestTemplate(
+    "O1", _CHECK, _HOUSE, "계약 전", "임대인",
+    "계약 상대와 수탁자의 관계·계약 권한 서류", "공식 권고", _MOLIT,
+    "등기부 소유자(수탁자)와 계약 상대의 대리 여부·권한 범위 확인", "1-1·1-5",
+)
+
 REQUEST_TEMPLATES = (
     RequestTemplate(
         "H1", _RISK, _HOUSE, "계약 전", "임대인",
         "을구 근저당의 잔금일 상환·말소 계획", "당사자 합의", "특약",
         "상환과 말소 일정, 잔금일 등기부에 말소가 반영됐는지 확인", "1-2·6-5",
     ),
-    _supplement("H1", "을구·주택가격 입력 보완", "을구 원문과 주택가격의 금액·근거 확인", "1-2"),
     RequestTemplate(
         "H2", _RISK, _HOUSE, "계약 전", "임대인",
         "선순위채권 정리 계획", "당사자 합의", "특약",
         "정리 대상과 일정, 잔금일 등기부의 권리관계 확인", "1-2·6-5",
     ),
-    _supplement("H2", "을구·주택가격 입력 보완", "을구 원문과 주택가격의 금액·근거 확인", "1-2"),
     RequestTemplate(
         "H3", _RISK, _HOUSE, "계약 전", "본인",
         "환산 보증금과 계약 조건 확인", "공식 권고", _HUG,

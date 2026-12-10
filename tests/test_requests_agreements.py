@@ -56,7 +56,9 @@ def test_scenario_rows_and_agreements_are_deterministic(load_input, scenario, ho
     assert runs[0][:2] == runs[1][:2] == runs[2][:2]
     requests, agreements, _, refs, findings = runs[0]
     house = [row for row in requests if row.group == "이 집의 등기부 때문에"]
-    assert [row.finding_ids for row in house] == [(rule,) for rule in house_rules]
+    # 판정 불가인 H1·H2는 보완 요청 한 행으로 묶인다.
+    expected = [tuple(house_rules)] if scenario == "S9" else [(rule,) for rule in house_rules]
+    assert [row.finding_ids for row in house] == expected
     assert [row.id for row in requests] == [f"R{i}" for i in range(1, len(requests) + 1)]
     assert [condition.id for condition in agreements] == [
         f"A{i}" for i in range(1, len(agreements) + 1)
@@ -66,7 +68,7 @@ def test_scenario_rows_and_agreements_are_deterministic(load_input, scenario, ho
     ]
     for row in requests:
         keys = dict.fromkeys(key for fid in row.finding_ids for key in findings[fid].ledger_refs)
-        if row.finding_ids in (("H1",), ("H2",)):
+        if row.finding_ids in (("H1",), ("H2",), ("H1", "H2")):
             keys = ("senior.total",)
         elif row.finding_ids in (("H4",), ("T1",)):
             keys = findings[row.finding_ids[0]].ledger_refs[:1]
@@ -114,7 +116,8 @@ def test_requests_include_only_related_original_rows(load_input):
 
 def test_missing_registry_section_requests_input_from_tenant(load_input):
     requests, _, _, _, _ = _build(load_input("S9"))
-    for row in requests[:2]:
+    assert requests[0].finding_ids == ("H1", "H2")
+    for row in requests[:1]:
         assert row.to == "본인"
         assert "을구" in row.what
         assert row.basis_kind == "근거 확인 필요"

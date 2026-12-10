@@ -2,7 +2,7 @@ from hashlib import sha256
 
 
 # 판정 규칙·기준·문구 틀을 바꾸면 버전을 올린다.
-RULES_VERSION: str = "1.1.0"
+RULES_VERSION: str = "1.1.1"
 
 
 def _normalize(text: str, *, preserve_detail_line: bool) -> tuple[str, bool]:

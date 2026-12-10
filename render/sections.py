@@ -92,7 +92,7 @@ def _summary(
     risk, check, unread = (counts[item] for item in _COUNT_ITEMS)
     return (
         f"위험 {_value(risk)} · 확인 필요 {_value(check)} · {status}"
-        f" · 읽지 못한 줄 {_value(unread)}(6절)"
+        f" · 읽지 못한 줄 {_value(unread)}"
         f" (원장 {risk.ref}, {check.ref}, {unread.ref})"
     )
 
@@ -134,7 +134,7 @@ def _request_sources(row: RequestRow, ledger: dict[str, LedgerLine]) -> tuple[st
 def _requests_md(
     summary: str, requests: Sequence[RequestRow], ledger: dict[str, LedgerLine],
 ) -> str:
-    parts = ["## 1. 받아야 할 것", summary]
+    parts = ["## 받아야 할 것", summary]
     for group in _GROUPS:
         rows = [
             (
@@ -178,9 +178,9 @@ def _verdict_md(
                 f"{message} ({adjustment.ref})\nH1만 본 가정이며 다른 항목의 결과는 바뀌지 않음",
                 None,
             ))
-    parts = ["## 2. 판정 결과", _table(("규칙", "결과", "판정 문장", "기준 출처"), rows)]
+    parts = ["## 판정 결과", _table(("규칙", "결과", "판정 문장", "기준 출처"), rows)]
     if ref_band is not None:
-        parts.append(f"참고 구간 · {ref_band.item} ({_value(ref_band)}) · 원장 {ref_band.ref}")
+        parts.append(f"{ref_band.item} ({_value(ref_band)}) · 원장 {ref_band.ref}")
     return "\n\n".join(parts)
 
 
@@ -188,7 +188,7 @@ def _ledger_md(ledger_lines: Sequence[LedgerLine]) -> str:
     def criterion_ref(ref: str) -> str:
         return f"{ref} ({get(ref).viewed_on or '열람일 미확인'})"
 
-    return "## 3. 근거 원장\n\n" + _table(
+    return "## 근거 원장\n\n" + _table(
         ("ref", "항목", "계산식", "값", "입력 참조", "기준 참조", "원본"),
         (
             (
@@ -207,7 +207,7 @@ def _read_md(terms: ContractTerms, reg: Registry) -> str:
         if terms.price_amount is not None else None
     )
     parts = [
-        "## 6. 읽은 입력",
+        "## 읽은 입력",
         "### 계약 조건",
         _table(("항목", "값"), (
             ("주택 유형", terms.house_type), ("지역", terms.region),
@@ -250,7 +250,7 @@ def _read_md(terms: ContractTerms, reg: Registry) -> str:
 
 def _notice_md() -> str:
     return "\n\n".join((
-        "## 7. 안내",
+        "## 안내",
         "- 법률 자문이 아님\n- 안전하다고 판정하지 않음\n- 등기부에 안 나오는 위험이 있음",
         *(
             heading + "\n\n" + "\n".join(

@@ -67,7 +67,7 @@ def test_scenario(load_input, scenario, expected_results, expected_values):
     assert {key: by_key[key].value for key in expected_values} == expected_values
     assert ("H1.adjustment" in by_key) == (scenario == "S2")
     if scenario == "S1":
-        assert by_key["ref.band"].item == "80% 이하"
+        assert by_key["ref.band"].item == "참고 구간 · 80% 이하"
         assert by_key["ref.band"].unit == "천분율"
     elif scenario == "S2":
         assert by_key["price.hug"].criteria_refs == ("PRICE_PUBLIC_140",)
@@ -205,7 +205,7 @@ def test_h3_cites_region_criterion_only_when_region_decides(load_input, deposit,
 
 @pytest.mark.parametrize(
     ("extra_won", "band"),
-    [(0, "70% 이하"), (1, "80% 이하")],
+    [(0, "참고 구간 · 70% 이하"), (1, "참고 구간 · 80% 이하")],
 )
 def test_ref_band_compares_exact_ratio(load_input, extra_won, band):
     terms, reg = _read_input(load_input("S1"))

@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 
 from core.models import Finding, Registry, RequestRow, Result
-from core.requests import H1_WITHOUT_MORTGAGE, REQUEST_TEMPLATES
+from core.requests import H1_WITHOUT_MORTGAGE, O1_CHECK_WITH_TRUST, REQUEST_TEMPLATES, senior_gap_request
 from ledger.builder import refs_for
 
 
@@ -32,13 +32,34 @@ def _source_lines(
     return ()
 
 
+def senior_gap_causes(findings: Sequence[Finding]) -> tuple[str, ...]:
+    """판정 불가인 H1·H2가 쓴 원장 키로 주택가격과 을구 중 무엇이 빠졌는지 고른다."""
+    causes = set()
+    for finding in findings:
+        if finding.rule in ("H1", "H2") and finding.result == Result.UNDETERMINED:
+            senior = any(key.startswith("senior.") for key in finding.ledger_refs)
+            causes.add("eulgu" if senior else "price")
+    return tuple(cause for cause in ("price", "eulgu") if cause in causes)
+
+
 def build_requests(
     findings: Sequence[Finding], key_to_ref: Mapping[str, str], reg: Registry,
 ) -> list[RequestRow]:
     """판정의 원장 키를 참조로 바꾸고 관련 등기부 원문을 연결한다."""
     by_rule = {finding.rule: finding for finding in findings}
+    trust = by_rule.get("T1") is not None and by_rule["T1"].result == Result.NEEDS_CHECK
+    gap_causes = senior_gap_causes(findings)
+    templates = list(REQUEST_TEMPLATES)
+    gap_template = None
+    if gap_causes:
+        gap_rule = next(
+            rule for rule in ("H1", "H2")
+            if rule in by_rule and by_rule[rule].result == Result.UNDETERMINED
+        )
+        gap_template = senior_gap_request(gap_rule, gap_causes)
+        templates.insert(1, gap_template)
     requests = []
-    for template in REQUEST_TEMPLATES:
+    for template in templates:
         finding = by_rule.get(template.rule)
         if finding is None or finding.result not in template.results:
             continue
@@ -48,8 +69,14 @@ def build_requests(
             for row in reg.rows
         ):
             template = H1_WITHOUT_MORTGAGE
+        if finding.rule == "O1" and finding.result == Result.NEEDS_CHECK and trust:
+            template = O1_CHECK_WITH_TRUST
 
         linked = [finding, *(by_rule[rule] for rule in template.related_rules if rule in by_rule)]
+        if template is gap_template:
+            # 판정 불가인 H1·H2는 원인이 같으므로 보완 요청 한 행에 함께 묶는다.
+            linked = [item for item in findings if item.rule in ("H1", "H2") and item.result == Result.UNDETERMINED]
+            finding = linked[0]
         keys = tuple(dict.fromkeys(key for item in linked for key in item.ledger_refs))
         if finding.rule in ("H1", "H2"):
             # 을구를 다 읽지 못한 경우 판정이 사용한 소계로 원본 금액을 연결한다.

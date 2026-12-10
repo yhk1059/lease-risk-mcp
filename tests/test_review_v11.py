@@ -136,7 +136,7 @@ def test_failed_draft_caps_violations_and_uses_clean_fallback(draft_case):
     assert "6,000만 원" in fallback and _OFFICIAL_CHECK in fallback
     for label in (
         "### 임대인에게", "### 중개사에게", "### 특약에 넣을 문장",
-        "AI 제안 검사 미통과", "AI 초안 검사 미통과",
+        "AI 문안이 검사를 통과하지 못해 기본 문안을 보여 드려요.", "넣기 전에 중개사·전문가 확인",
     ):
         assert label in fallback
     assert_within_budget(result)
@@ -211,8 +211,7 @@ def test_oversized_fallback_directs_user_to_full_request_table(load_input):
     result = check_draft("", analysis)
     assert not result["ok"]
     assert "자세히" in result["fallback_md"]
-    assert "AI 제안 검사 미통과" in result["fallback_md"]
-    assert "AI 초안 검사 미통과" in result["fallback_md"]
+    assert "AI 문안이 검사를 통과하지 못해" in result["fallback_md"]
     assert_within_budget(result)
 
 

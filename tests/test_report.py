@@ -74,7 +74,8 @@ def test_s9_report_has_undetermined_cards_without_adjustment(load_input):
     assert report["headline"].startswith("점검을 끝내지 못했어요.")
     assert "점검 미완료" not in report["headline"]
     assert "판정 불가 2개" in report["headline"]
-    assert "(H1)" in report["cards"] and "(H2)" in report["cards"]
+    assert report["cards"].count("### ") == 1 and "(H1·H2)" in report["cards"]
+    assert "을구를 다 읽지 못했어요" in report["cards"]
     assert "보증금 조정" not in report["cards"]
 
 
