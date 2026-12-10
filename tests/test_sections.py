@@ -158,4 +158,4 @@ def test_price_missing_summary_follows_hug_undetermined(load_input):
     text = load_input("S1").replace("주택가격: 공동주택가격 2억\n", "")
     sections, _ = _render(text)
     assert "확인한 HUG 항목 중 판정 불가 있음" in sections["requests"]
-    assert "공공 API에서 주택가격을 받지 못함" in sections["ledger"]
+    assert "계약 조건에 주택가격 없음" in sections["ledger"]

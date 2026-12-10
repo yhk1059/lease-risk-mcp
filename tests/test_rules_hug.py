@@ -113,7 +113,7 @@ def test_h3_without_verified_region_criterion(load_input, deposit, result):
 @pytest.mark.parametrize(
     ("replacement", "reason"),
     [
-        ("", "공공 API에서 주택가격을 받지 못함"),
+        ("", "계약 조건에 주택가격 없음"),
         ("주택가격: 매매가 2억\n", "이 주택 유형·가격 근거의 산정 기준 출처 미확인"),
     ],
 )

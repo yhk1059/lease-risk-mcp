@@ -46,7 +46,7 @@ def house_price(terms: ContractTerms) -> RuleOut:
     criterion = price_rule(terms.house_type, terms.price_basis)
     if amount is None or criterion is None:
         reason = (
-            "공공 API에서 주택가격을 받지 못함" if amount is None
+            "계약 조건에 주택가격 없음" if amount is None
             else "이 주택 유형·가격 근거의 산정 기준 출처 미확인"
         )
         return RuleOut(None, (

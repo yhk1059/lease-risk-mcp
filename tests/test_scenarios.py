@@ -123,7 +123,7 @@ def test_missing_price_uses_fixed_message(load_input):
     assert findings["H1"] == findings["H2"] == "판정 불가"
     assert findings["H3"] == findings["H4"] == "통과"
     assert {row["id"] for row in result["findings"]} >= {"H1", "H2"}
-    assert "공공 API에서 주택가격을 받지 못함" in section_text(raw, result, "ledger")
+    assert "계약 조건에 주택가격 없음" in section_text(raw, result, "ledger")
 
 
 @pytest.mark.parametrize("failure", ("제목 누락", "금액 오류", "지역 누락"))
