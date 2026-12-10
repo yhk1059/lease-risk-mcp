@@ -16,9 +16,10 @@ def _source_lines(
             and f"senior.row.을구.{row.rank}" in key_to_ref
         )
     if rule in ("H4", "T1"):
+        keys = set(finding.ledger_refs)
         return tuple(
             row.raw for row in reg.rows
-            if row.section == "갑구" and f"{rule}.row.갑구.{row.rank}" in finding.ledger_refs
+            if row.section == "갑구" and f"{rule}.row.갑구.{row.rank}" in keys
         )
     if rule == "O1":
         owner_row = next((
@@ -49,7 +50,13 @@ def build_requests(
             template = H1_WITHOUT_MORTGAGE
 
         linked = [finding, *(by_rule[rule] for rule in template.related_rules if rule in by_rule)]
-        keys = dict.fromkeys(key for item in linked for key in item.ledger_refs)
+        keys = tuple(dict.fromkeys(key for item in linked for key in item.ledger_refs))
+        if finding.rule in ("H1", "H2"):
+            # 을구를 다 읽지 못한 경우 판정이 사용한 소계로 원본 금액을 연결한다.
+            senior_keys = tuple(key for key in keys if key in ("senior.total", "senior.known"))
+            keys = senior_keys or keys[:1]
+        elif finding.rule in ("H4", "T1"):
+            keys = keys[:1]
         requests.append(RequestRow(
             id=f"R{len(requests) + 1}",
             group=template.group, when=template.when, to=template.to,

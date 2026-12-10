@@ -3,6 +3,7 @@ from datetime import date
 
 from core.models import ContractTerms, FormatError
 from core.money import parse_amount
+from core.normalize import normalize
 
 
 _CONTRACT_HEADER = "[계약 조건]"
@@ -24,11 +25,12 @@ _DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 def split_input(
     text: str,
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]] | list[FormatError]:
+    body, _ = normalize(text)
     sections: dict[str, list[tuple[int, str]]] = {}
     errors: list[FormatError] = []
     current = None
 
-    for number, raw in enumerate(text.splitlines(), start=1):
+    for number, raw in enumerate(body.splitlines(), start=1):
         header = raw.strip()
         if header in (_CONTRACT_HEADER, _REGISTRY_HEADER):
             if header in sections:

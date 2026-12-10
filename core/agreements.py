@@ -28,7 +28,6 @@ OFFICIAL_CLAUSES = {
 }
 
 _RELEASE_AND_RETURN = "이행하지 못하면 임차인이 계약을 해제하고 임대인은 보증금 전액을 반환한다."
-MORTGAGE_TARGET = "을구 {rank}번 근저당({ref})"
 H1_WITHOUT_MORTGAGE = (
     "H1 산식상 한도를 확인해 보증금 조정 조건을 합의한다. "
     "선순위채권이 남아 있으면 정리 조건도 합의한다. "
@@ -38,7 +37,7 @@ AGREEMENT_TEMPLATES = (
     AgreementTemplate(
         "H1", Result.RISK,
         "{mortgages}을 잔금일까지 말소한다. " + _RELEASE_AND_RETURN,
-        required_keys=("senior.row.을구.{rank}",),
+        required_keys=("senior.total",),
     ),
     AgreementTemplate(
         "H4", Result.RISK,
@@ -47,7 +46,6 @@ AGREEMENT_TEMPLATES = (
     AgreementTemplate(
         "T1", Result.NEEDS_CHECK,
         "{trusts}에 대한 수탁자의 임대 동의서를 계약서에 첨부한다. " + _RELEASE_AND_RETURN,
-        required_keys=("T1.row.갑구.{rank}",),
     ),
     AgreementTemplate(
         "O1", Result.RISK,

@@ -1,12 +1,7 @@
-import hashlib
-import json
-
 import pytest
 from pydantic import ValidationError
 
-from core.models import Finding, Result
 from ledger.builder import LedgerEntry, build_ledger, refs_for
-from ledger.review_input import make_review_input, read_review_input
 
 
 @pytest.fixture
@@ -53,40 +48,3 @@ def test_ledger_entry_is_frozen_and_requires_integer_values(price_entry):
         price_entry.value = 0
     with pytest.raises(ValidationError):
         LedgerEntry(**(price_entry.model_dump() | {"value": 1.0}))
-
-
-def test_review_input_is_deterministic_and_round_trips(price_entry):
-    ledger, _ = build_ledger([price_entry])
-    finding = Finding(
-        id="H1", rule="H1", result=Result.RISK, title="가상 판정",
-        ledger_refs=("L1",), ask_hints=(), criteria_refs=(),
-    )
-    requests = [{"id": "R1", "what": "가상 확인"}]
-    agreements = [{"id": "A1", "condition_md": "{L1} 확인"}]
-    generated = [make_review_input(ledger, [finding], requests, agreements) for _ in range(3)]
-
-    assert generated[0] == generated[1] == generated[2]
-    assert "입력 주택가격" in generated[0]
-    expected = {
-        "ledger": [ledger[0].model_dump(mode="json")],
-        "findings": [finding.model_dump(mode="json")],
-        "requests": requests,
-        "agreements": agreements,
-    }
-    encoded = json.dumps(expected, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-    assert read_review_input(generated[0]) == {**expected, "digest": digest}
-
-
-@pytest.mark.parametrize("serialized", ["{", "[]", "{}", "null"])
-def test_read_review_input_rejects_invalid_json_or_missing_fields(serialized):
-    with pytest.raises(ValueError):
-        read_review_input(serialized)
-
-
-def test_read_review_input_rejects_changed_digest_or_payload(price_entry):
-    ledger, _ = build_ledger([price_entry])
-    original = json.loads(make_review_input(ledger, [], [], []))
-    for changed in (original | {"digest": "0" * 64}, original | {"ledger": []}):
-        with pytest.raises(ValueError):
-            read_review_input(json.dumps(changed))

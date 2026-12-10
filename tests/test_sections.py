@@ -48,15 +48,17 @@ def _render(text):
 
 
 @pytest.mark.parametrize(
-    ("scenario", "summary", "risk_count", "check_count"),
+    ("scenario", "summary", "risk_count", "check_count", "undetermined_count", "hug_pass_count"),
     [
-        ("S1", "확인한 HUG 항목 통과 · 추가 확인 필요", 0, 6),
-        ("S2", "확인한 HUG 항목 중 미충족 있음", 1, 6),
-        ("S9", "점검 미완료", 0, 6),
-        ("S11", "확인한 HUG 항목 중 미충족 있음", 2, 7),
+        ("S1", "확인한 HUG 항목 통과 · 추가 확인 필요", 0, 6, 0, 4),
+        ("S2", "확인한 HUG 항목 중 미충족 있음", 1, 6, 0, 3),
+        ("S9", "점검 미완료", 0, 6, 2, 2),
+        ("S11", "확인한 HUG 항목 중 미충족 있음", 2, 7, 0, 3),
     ],
 )
-def test_sections_for_scenarios(load_input, scenario, summary, risk_count, check_count):
+def test_sections_for_scenarios(
+    load_input, scenario, summary, risk_count, check_count, undetermined_count, hug_pass_count,
+):
     text = load_input(scenario)
     runs = [_render(text) for _ in range(3)]
     assert runs[0] == runs[1] == runs[2]
@@ -71,6 +73,7 @@ def test_sections_for_scenarios(load_input, scenario, summary, risk_count, check
     assert list(sections) == list(headings)
     for key, heading in headings.items():
         assert sections[key].startswith(heading + "\n")
+        assert "<br>" not in sections[key]
     requests, verdict, ledger, read, notice = sections.values()
     assert f"위험 {risk_count}개 · 확인 필요 {check_count}개 · {summary}" in requests
     assert "읽지 못한 줄 0개" in requests
@@ -82,6 +85,13 @@ def test_sections_for_scenarios(load_input, scenario, summary, risk_count, check
         assert refs[key] in requests.splitlines()[2]
         assert f"| {refs[key]} | {label} |" in ledger
         assert f"| {count}개 |" in next(line for line in ledger.splitlines() if f"| {refs[key]} |" in line)
+    assert ledger.splitlines()[-2:] == [
+        f"| {refs[key]} | {label} | 건수 집계 | {count}개 | — | — | 판정 결과 |"
+        for key, label, count in (
+            ("summary.undetermined", "판정 불가 건수", undetermined_count),
+            ("summary.hug_pass", "HUG 통과 건수", hug_pass_count),
+        )
+    ]
 
     assert "모든 집 공통" in requests
     assert "HUG 전세보증금반환보증 상품개요" in verdict
@@ -100,7 +110,7 @@ def test_sections_for_scenarios(load_input, scenario, summary, risk_count, check
     if scenario in ("S2", "S11"):
         assert "1억 2,900만 원" in verdict and "129,000,000원" in ledger
         assert "2,100만 원" in verdict and "21,000,000원" in ledger
-        assert "H1만 본 가정이며 다른 항목의 결과는 바뀌지 않음" in verdict
+        assert " / H1만 본 가정이며 다른 항목의 결과는 바뀌지 않음" in verdict
         assert "6,000만 원" in requests and "60,000,000원" not in requests
         assert refs["senior.row.을구.1"] in requests
         assert verdict.index("보증금 조정액") < verdict.index("| H2 |")

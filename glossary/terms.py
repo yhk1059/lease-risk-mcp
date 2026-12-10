@@ -48,11 +48,14 @@ def _lookup(term: str) -> tuple[str, str] | None:
 def explain(terms: list[str]) -> list[dict]:
     """입력 순서대로 출처가 있는 용어 풀이를 돌려준다."""
     explanations = []
-    for term in terms:
+    accepted = [term for term in terms if len(term) <= 20][:10]
+    for term in accepted:
         definition = _lookup(term)
         if definition is None:
             explanations.append({"term": term, "plain": None, "source": None, "unknown": True})
         else:
             plain, source = definition
             explanations.append({"term": term, "plain": plain, "source": source})
+    if skipped := len(terms) - len(accepted):
+        explanations.append({"term": None, "skipped": skipped})
     return explanations

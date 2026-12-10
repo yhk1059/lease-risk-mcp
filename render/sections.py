@@ -23,6 +23,10 @@ def summary_entries(findings: Sequence[Finding], reg: Registry) -> tuple[LedgerE
         ("risk", _COUNT_ITEMS[0], sum(item.result == Result.RISK for item in findings), "판정 결과"),
         ("check", _COUNT_ITEMS[1], sum(item.result == Result.NEEDS_CHECK for item in findings), "판정 결과"),
         ("unread", _COUNT_ITEMS[2], len(reg.unread_lines), "등기부에서 읽지 못한 줄"),
+        ("undetermined", "판정 불가 건수",
+         sum(item.result == Result.UNDETERMINED for item in findings), "판정 결과"),
+        ("hug_pass", "HUG 통과 건수",
+         sum(item.rule in _HUG_RULES and item.result == Result.PASS for item in findings), "판정 결과"),
     )
     return tuple(
         LedgerEntry(
@@ -37,7 +41,7 @@ def _table(headers: tuple[str, ...], rows: Iterable[tuple[object, ...]]) -> str:
     def row_text(row: tuple[object, ...]) -> str:
         cells = (
             escape(str(cell), quote=False).replace("\\", "\\\\").replace("|", "\\|")
-            .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+            .replace("\r\n", "\n").replace("\r", "\n").replace("\n", " / ")
             if cell is not None and cell != "" else "—"
             for cell in row
         )

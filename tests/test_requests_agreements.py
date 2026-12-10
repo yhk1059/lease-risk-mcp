@@ -66,6 +66,10 @@ def test_scenario_rows_and_agreements_are_deterministic(load_input, scenario, ho
     ]
     for row in requests:
         keys = dict.fromkeys(key for fid in row.finding_ids for key in findings[fid].ledger_refs)
+        if row.finding_ids in (("H1",), ("H2",)):
+            keys = ("senior.total",)
+        elif row.finding_ids in (("H4",), ("T1",)):
+            keys = findings[row.finding_ids[0]].ledger_refs[:1]
         assert row.ledger_refs == refs_for(keys, refs)
     official = agreements[-1]
     assert official.official_clause_id == "MOJ_2022_SECURITY_BAN"
@@ -101,7 +105,7 @@ def test_requests_include_only_related_original_rows(load_input):
     mortgage = next(row for row in reg.rows if row.section == "을구")
     assert [row.source_lines for row in requests[:3]] == [(mortgage.raw,), (owner.raw,), (owner.raw,)]
     assert "을구 1번 근저당" in agreements[0].condition_md
-    assert agreements[0].required_refs == (refs["senior.row.을구.1"],)
+    assert agreements[0].required_refs == (refs["senior.total"],)
     assert f"{{{agreements[0].required_refs[0]}}}" in agreements[0].condition_md
     assert "계약을 해제" in agreements[0].condition_md and "보증금 전액" in agreements[0].condition_md
     assert "수탁자의 임대 동의서" in agreements[1].condition_md
@@ -147,18 +151,56 @@ def test_cancelled_mortgage_is_not_a_request_or_agreement_target(load_input):
 
 
 def test_h1_agreement_includes_all_active_mortgages(load_input):
-    raw = load_input("S2").replace(
-        "채권최고액 금60,000,000원 근저당권자 가상은행\n--",
-        "채권최고액 금60,000,000원 근저당권자 가상은행\n"
-        "2 근저당권설정 2022년1월5일 제40001호 채권최고액 금80,000,000원 근저당권자 가상은행\n--",
+    added_rows = "".join(
+        f"{rank} 근저당권설정 2022년1월5일 제{40000 + rank}호 "
+        "채권최고액 금2,000,000원 근저당권자 가상은행\n"
+        for rank in range(2, 52)
+    )
+    raw = load_input("S11").replace(
+        "-- 이 하 여 백 --", added_rows + "-- 이 하 여 백 --",
         1,
     )
     requests, agreements, _, refs, _ = _build(raw)
     assert [row.finding_ids for row in requests[:2]] == [("H1",), ("H2",)]
-    assert len(requests[1].source_lines) == 2
-    assert agreements[0].required_refs == (refs["senior.row.을구.1"], refs["senior.row.을구.2"])
-    for ref in agreements[0].required_refs:
-        assert f"{{{ref}}}" in agreements[0].condition_md
+    total_ref = refs["senior.total"]
+    for row in requests[:2]:
+        assert row.ledger_refs == (total_ref,)
+        assert len(row.source_lines) == 51
+    (h1,) = [row for row in agreements if row.finding_ids == ("H1",)]
+    assert h1.required_refs == (total_ref,)
+    assert "을구 " + "·".join(f"{rank}번" for rank in range(1, 52)) + " 근저당" in h1.condition_md
+    assert h1.condition_md.count("{L") == 1
+    assert f"{{{total_ref}}}" in h1.condition_md
+
+
+def test_h1_agreement_keeps_unpriced_mortgage_without_amount_ref(load_input):
+    raw = load_input("S2").replace(
+        "채권최고액 금60,000,000원 근저당권자 가상은행\n--",
+        "근저당권자 가상은행\n"
+        "2 전세권설정 2022년1월5일 제40001호 전세금 금60,000,000원 전세권자 김가상\n--",
+        1,
+    )
+    requests, agreements, _, refs, _ = _build(raw)
+    assert requests[0].ledger_refs == (refs["senior.known"],)
+    assert agreements[0].finding_ids == ("H1",)
+    assert "을구 1번 근저당을 잔금일까지 말소한다." in agreements[0].condition_md
+    assert not agreements[0].required_refs
+
+
+@pytest.mark.parametrize(("scenario", "rule", "row"), [
+    ("S3", "H4", "3 압류 2025년8월2일 제30002호 채권자 박가상"),
+    ("S11", "T1", "3 신탁 2022년1월6일 제40002호 수탁자 가상신탁 주식회사"),
+])
+def test_multiple_gabgu_rights_keep_only_first_ref(load_input, scenario, rule, row):
+    raw = load_input(scenario).replace("【 을 구 】", f"{row}\n【 을 구 】", 1)
+    requests, agreements, _, refs, _ = _build(raw)
+    (request,) = [item for item in requests if item.finding_ids == (rule,)]
+    (agreement,) = [item for item in agreements if item.finding_ids == (rule,)]
+    ref = refs[f"{rule}.row.갑구.2"]
+    assert request.ledger_refs == agreement.required_refs == (ref,)
+    assert len(request.source_lines) == 2 and request.source_lines[1] == row
+    assert "2번" in agreement.condition_md and "3번" in agreement.condition_md
+    assert agreement.condition_md.count("{L") == 1 and f"{{{ref}}}" in agreement.condition_md
 
 
 @pytest.mark.parametrize(("deposit", "basis_kind"), [("6억", "근거 확인 필요"), ("8억", "공식 권고")])
