@@ -5,13 +5,45 @@ import pytest
 from core.criteria import get
 from core.money import format_korean
 from pipeline import Analysis, analyze
-from render.report import render_report
+from render.report import _headline, render_report
 
 
 def _analysis(text: str) -> Analysis:
     result = analyze(text)
     assert isinstance(result, Analysis)
     return result
+
+
+@pytest.mark.parametrize(
+    ("scenario", "has_u1", "opening", "details"),
+    [
+        ("S1", False, "확인한 HUG 항목은 통과했어요. 남은 확인이 있어요.",
+         "위험 0개 · 확인 필요 6개 · HUG 통과 4개(H1·H2·H3·H4)"),
+        ("S1", True, "송금 전에 확인할 등기 기재가 있어요.",
+         "위험 0개 · 확인 필요 7개 · HUG 통과 4개(H1·H2·H3·H4)"),
+        ("S2", False, "계약금 보내기 전에 멈추세요.",
+         "위험 1개 · 확인 필요 6개 · HUG 통과 3개(H2·H3·H4)"),
+        ("S2", True, "계약금 보내기 전에 멈추세요.",
+         "위험 1개 · 확인 필요 7개 · HUG 통과 3개(H2·H3·H4)"),
+    ],
+)
+def test_headline_with_and_without_unruled_entries(load_input, scenario, has_u1, opening, details):
+    raw = load_input(scenario)
+    if has_u1:
+        raw = raw.replace("【 을 구 】", "2 환매특약 2021년1월5일 제10002호 권리자 이가상\n【 을 구 】", 1)
+    analysis = _analysis(raw)
+    by_ref = {line.ref: line for line in analysis.ledger}
+    ledger = {key: by_ref[ref] for key, ref in analysis.key_to_ref.items()}
+    assert _headline(analysis, ledger) == f"{opening} {details}. 안전 여부는 판정하지 않습니다."
+
+
+def test_incomplete_headline_takes_precedence_over_unruled_entries(load_input):
+    raw = load_input("S9").replace(
+        "-- 이 하 여 백 --", "2 환매특약 2021년1월5일 제10002호 권리자 이가상\n-- 이 하 여 백 --", 1,
+    )
+    analysis = _analysis(raw)
+    assert any(finding.rule == "U1" for finding in analysis.findings)
+    assert render_report(analysis)["headline"].startswith("점검을 끝내지 못했어요.")
 
 
 def test_s11_report(load_input):

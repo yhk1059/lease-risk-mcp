@@ -1,5 +1,6 @@
 from core.criteria import get
 from core.models import ContractTerms, Finding, Registry, Result, SectionState
+from core.purposes import is_known_eulgu, is_known_gapgu, is_senior_base
 from ledger.builder import LedgerEntry
 from rules.base import RuleOut, pass_result
 
@@ -82,6 +83,33 @@ def rule_o1(terms: ContractTerms, reg: Registry) -> RuleOut:
     source = f"갑구 {owner_row.rank} · {owner_row.raw}" if owner_row else "갑구 소유자"
     entry = _entry("O1.owner", "갑구 소유자 확인", source)
     return _finding("O1", result, title, "등기부 소유자와 계약 상대의 이름 및 임대 권한을 확인해 주세요.", entry)
+
+
+def rule_u1(reg: Registry) -> RuleOut:
+    senior_ranks = {
+        row.rank for row in reg.rows
+        if row.section == "을구" and "-" not in row.rank and is_senior_base(row.purpose)
+    }
+    entries = []
+    for row in reg.rows:
+        if row.cancelled_by is not None:
+            continue
+        if row.section == "갑구":
+            known = is_known_gapgu(row.purpose, row.raw)
+        else:
+            base_rank, subentry, _ = row.rank.partition("-")
+            known = is_known_eulgu(row.purpose) or (bool(subentry) and base_rank in senior_ranks)
+        if not known:
+            entries.append(_entry(
+                f"U1.row.{row.section}.{row.rank}", row.purpose, f"{row.section} {row.rank} · {row.raw}",
+            ))
+    if not entries:
+        return RuleOut(None, ())
+    return _finding(
+        "U1", Result.NEEDS_CHECK, "규칙이 다루지 않는 등기 기재 있음",
+        "규칙이 다루지 않는 등기 기재의 현재 효력과 계약에 미치는 영향을 확인해 주세요.",
+        *entries,
+    )
 
 
 def rule_d1(terms: ContractTerms, reg: Registry) -> RuleOut:

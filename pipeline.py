@@ -19,7 +19,7 @@ from review.check import check_draft
 from rules.hug import (
     deposit_adjustment, house_price, ref_band, rule_h1, rule_h2, rule_h3, rule_h4, senior_sum,
 )
-from rules.other import rule_c, rule_d1, rule_o1, rule_p1, rule_t1
+from rules.other import rule_c, rule_d1, rule_o1, rule_p1, rule_t1, rule_u1
 
 # 모든 집 공통 확인 항목(C1~C4·D1·P1)은 요청표 행으로 이미 넘기므로 모델용 findings에서 뺀다.
 _COMMON_RULE_PREFIXES = ("C", "D1", "P1")
@@ -73,7 +73,7 @@ def analyze(text: str) -> Analysis | list[FormatError]:
     band = ref_band(terms, price, senior)
     outputs = (
         price, senior, h1, rule_h2(terms, reg, price, senior), rule_h3(terms), rule_h4(reg),
-        rule_t1(reg), rule_o1(terms, reg), rule_d1(terms, reg), rule_p1(terms), *rule_c(terms),
+        rule_t1(reg), rule_o1(terms, reg), rule_u1(reg), rule_d1(terms, reg), rule_p1(terms), *rule_c(terms),
         adjustment, band,
     )
     findings = [output.finding for output in outputs if output.finding is not None]

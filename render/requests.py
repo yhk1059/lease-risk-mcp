@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 
 from core.models import Finding, Registry, RequestRow, Result
-from core.requests import H1_WITHOUT_MORTGAGE, O1_CHECK_WITH_TRUST, REQUEST_TEMPLATES, senior_gap_request
+from core.requests import H1_WITHOUT_MORTGAGE, O1_CHECK_WITH_TRUST, REQUEST_TEMPLATES, SENIOR_GAPS, senior_gap_request
 from ledger.builder import refs_for
 
 
@@ -15,11 +15,11 @@ def _source_lines(
             if row.section == "을구" and row.cancelled_by is None
             and f"senior.row.을구.{row.rank}" in key_to_ref
         )
-    if rule in ("H4", "T1"):
+    if rule in ("H4", "T1", "U1"):
         keys = set(finding.ledger_refs)
         return tuple(
             row.raw for row in reg.rows
-            if row.section == "갑구" and f"{rule}.row.갑구.{row.rank}" in keys
+            if f"{rule}.row.{row.section}.{row.rank}" in keys
         )
     if rule == "O1":
         owner_row = next((
@@ -33,13 +33,19 @@ def _source_lines(
 
 
 def senior_gap_causes(findings: Sequence[Finding]) -> tuple[str, ...]:
-    """판정 불가인 H1·H2가 쓴 원장 키로 주택가격과 을구 중 무엇이 빠졌는지 고른다."""
+    """판정 불가인 H1·H2의 원장 키에서 보완할 항목을 고른다."""
     causes = set()
     for finding in findings:
         if finding.rule in ("H1", "H2") and finding.result == Result.UNDETERMINED:
-            senior = any(key.startswith("senior.") for key in finding.ledger_refs)
-            causes.add("eulgu" if senior else "price")
-    return tuple(cause for cause in ("price", "eulgu") if cause in causes)
+            gaps = {key.removeprefix("senior.gap.") for key in finding.ledger_refs if key.startswith("senior.gap.")}
+            if gaps:
+                causes.update(gaps)
+                if any(key.startswith("price.") for key in finding.ledger_refs):
+                    causes.add("price")
+            else:
+                senior = any(key.startswith("senior.") for key in finding.ledger_refs)
+                causes.add("eulgu" if senior else "price")
+    return tuple(cause for cause in SENIOR_GAPS if cause in causes)
 
 
 def build_requests(
@@ -81,7 +87,8 @@ def build_requests(
         if finding.rule in ("H1", "H2"):
             # 을구를 다 읽지 못한 경우 판정이 사용한 소계로 원본 금액을 연결한다.
             senior_keys = tuple(key for key in keys if key in ("senior.total", "senior.known"))
-            keys = senior_keys or keys[:1]
+            gap_keys = tuple(key for key in keys if key.startswith("senior.gap."))
+            keys = (senior_keys or keys[:1]) + gap_keys
         elif finding.rule in ("H4", "T1"):
             keys = keys[:1]
         requests.append(RequestRow(

@@ -1,11 +1,13 @@
 from core.criteria import HUG_H4_MARKERS, REF_BANDS, Criterion, get, price_rule
-from core.models import ContractTerms, Finding, Registry, Result, SectionState
+from core.models import ContractTerms, Finding, Registry, RegistryRow, Result, SectionState
 from core.money import format_permille, format_won
+from core.purposes import (
+    SENIOR_PREFIXES, is_cancellation, is_known_eulgu, is_senior_amendment, is_senior_base,
+)
 from ledger.builder import LedgerEntry
 from rules.base import RuleOut, pass_result
 
 
-_SENIOR_PURPOSES = ("근저당권", "전세권", "임차권", "주택임차권")
 _MONTHS_IN_YEAR = 12
 
 
@@ -64,20 +66,44 @@ def house_price(terms: ContractTerms) -> RuleOut:
     ))
 
 
+def _senior_source(row: RegistryRow) -> str:
+    return f"을구 {row.rank} {row.purpose}"
+
+
 def senior_sum(reg: Registry) -> RuleOut:
     rows = {row.rank: row for row in reg.rows if row.section == "을구"}
+    amendments: dict[str, list[str]] = {}
+    amendment_refs = []
+    unruled = []
+    # 부기보다 앞에 나온 원래 권리도 합계에서 뺄 수 있도록 먼저 변경 기재를 찾는다.
+    for row in rows.values():
+        if row.cancelled_by is not None or is_cancellation(row.purpose):
+            continue
+        base_rank, subentry, _ = row.rank.partition("-")
+        senior_amendment = is_senior_amendment(row.purpose)
+        if subentry or senior_amendment:
+            target = base_rank if subentry else row.purpose.partition("번")[0].strip()
+            base = rows.get(target)
+            if base is not None and "-" not in base.rank and is_senior_base(base.purpose):
+                amendments.setdefault(base.rank, [_senior_source(base)]).append(_senior_source(row))
+                amendments[row.rank] = [_senior_source(base), _senior_source(row)]
+            elif senior_amendment and (not subentry or base is None):
+                amendments[row.rank] = [_senior_source(row)]
+            else:
+                unruled.append(_senior_source(row))
+        elif not is_known_eulgu(row.purpose):
+            unruled.append(_senior_source(row))
+
     entries = []
     included_keys = []
     amount = 0
     incomplete = reg.sections.get("을구", SectionState.INCOMPLETE) == SectionState.INCOMPLETE
-    for row in reg.rows:
-        if (row.section != "을구" or not row.purpose.startswith(_SENIOR_PURPOSES)
-                or row.purpose.endswith("말소")):
-            continue
-
+    for row in rows.values():
         key = f"senior.row.을구.{row.rank}"
-        source = f"을구 {row.rank} {row.purpose}"
+        source = _senior_source(row)
         if row.cancelled_by is not None:
+            if not row.purpose.startswith(SENIOR_PREFIXES) or is_cancellation(row.purpose):
+                continue
             cancellation = rows.get(row.cancelled_by)
             cancellation_source = f"을구 {row.cancelled_by} 말소 행"
             if cancellation is not None:
@@ -86,6 +112,16 @@ def senior_sum(reg: Registry) -> RuleOut:
                 key, "말소된 선순위 권리", None, formula="제외됨", unit="",
                 source=f"{source} · {cancellation_source}",
             ))
+        elif row.rank in amendments:
+            if row.amount is None and "-" not in row.rank and is_senior_base(row.purpose):
+                incomplete = True
+            entries.append(_entry(
+                key, "변경 기재가 있는 선순위 권리", None, formula="변경 후 금액 확인 필요",
+                unit="", source=" · ".join(amendments[row.rank]),
+            ))
+            amendment_refs.append(key)
+        elif "-" in row.rank or not is_senior_base(row.purpose):
+            continue
         elif row.amount is None:
             incomplete = True
             entries.append(_entry(
@@ -97,6 +133,18 @@ def senior_sum(reg: Registry) -> RuleOut:
                                   source=f"{source} 금{format_won(row.amount)}"))
             included_keys.append(key)
             amount += row.amount
+
+    if amendments or unruled:
+        if incomplete:
+            entries.append(_entry("senior.gap.eulgu", "을구 또는 권리 금액 확인 필요",
+                                  None, unit="", source="을구"))
+        if amendments:
+            entries.append(_entry("senior.gap.amendment", "을구 권리에 변경 기재 있음",
+                                  None, unit="", inputs=tuple(amendment_refs), source="을구"))
+        if unruled:
+            entries.append(_entry("senior.gap.unruled", "을구에 규칙이 다루지 않는 권리 있음",
+                                  None, unit="", source=" · ".join(unruled)))
+        incomplete = True
 
     keys = tuple(included_keys)
     formula = " + ".join(f"{{{key}}}" for key in keys) or "해당 권리 없음"
@@ -110,6 +158,10 @@ def senior_sum(reg: Registry) -> RuleOut:
         entries.append(_entry("senior.total", "선순위채권 합계", amount,
                               formula=formula, inputs=keys, source="을구"))
     return RuleOut(None, tuple(entries))
+
+
+def _senior_gap_keys(senior: RuleOut) -> tuple[str, ...]:
+    return tuple(entry.key for entry in senior.entries if entry.key.startswith("senior.gap."))
 
 
 def _price_threshold(rule: str, price: RuleOut, criterion: Criterion) -> LedgerEntry | None:
@@ -133,14 +185,14 @@ def rule_h1(terms: ContractTerms, reg: Registry, price: RuleOut, senior: RuleOut
     threshold = _price_threshold("H1", price, criterion)
     if threshold is None:
         return _find("H1", Result.UNDETERMINED, "H1 기준액을 확인할 수 없음",
-                     tuple(entry.key for entry in price.entries), criteria, hint)
+                     tuple(entry.key for entry in price.entries) + _senior_gap_keys(senior), criteria, hint)
 
     senior_won = _value(senior, "senior.total")
     senior_key = "senior.total" if senior_won is not None else "senior.known"
     known_won = _value(senior, senior_key)
     if known_won is None:
         return _find("H1", Result.UNDETERMINED, "선순위채권을 확인할 수 없음",
-                     (threshold.key, "senior.total"), criteria, hint, threshold)
+                     (threshold.key, "senior.total", *_senior_gap_keys(senior)), criteria, hint, threshold)
 
     assert threshold.value is not None
     total = _entry(
@@ -163,6 +215,8 @@ def rule_h1(terms: ContractTerms, reg: Registry, price: RuleOut, senior: RuleOut
         result, title = Result.PASS, "보증금과 선순위채권 합계가 H1 기준액 이내"
 
     keys = tuple(entry.key for entry in entries) + (senior_key,)
+    if senior_won is None:
+        keys += _senior_gap_keys(senior)
     return _find("H1", result, title, keys, criteria, hint, *entries)
 
 
@@ -173,7 +227,7 @@ def rule_h2(terms: ContractTerms, reg: Registry, price: RuleOut, senior: RuleOut
     threshold = _price_threshold("H2", price, criterion)
     if threshold is None:
         return _find("H2", Result.UNDETERMINED, "H2 기준액을 확인할 수 없음",
-                     tuple(entry.key for entry in price.entries), criteria, hint)
+                     tuple(entry.key for entry in price.entries) + _senior_gap_keys(senior), criteria, hint)
 
     senior_won = _value(senior, "senior.total")
     senior_key = "senior.total" if senior_won is not None else "senior.known"
@@ -188,6 +242,8 @@ def rule_h2(terms: ContractTerms, reg: Registry, price: RuleOut, senior: RuleOut
         result, title = Result.PASS, "선순위채권이 H2 기준액 이내"
 
     keys = (threshold.key, senior_key if known_won is not None else "senior.total")
+    if senior_won is None:
+        keys += _senior_gap_keys(senior)
     return _find("H2", result, title, keys, criteria, hint, threshold)
 
 

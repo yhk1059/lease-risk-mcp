@@ -5,6 +5,7 @@ from typing import Literal
 from core.masking import is_corporate
 from core.models import ContractTerms, FormatError, Registry, RegistryRow, SectionState
 from core.money import parse_amount
+from core.purposes import AMENDMENT_MARKERS, SENIOR_PREFIXES
 
 
 _SECTIONS = ("표제부", "갑구", "을구")
@@ -24,7 +25,11 @@ _REGION = re.compile(
 )
 _RANK = r"[0-9]+(?:-[0-9]+)?"
 _CANCEL_PURPOSE = rf"{_RANK}\s*번\s*[가-힣][가-힣\s()]*?말소"
-_ROW_START = re.compile(rf"^({_RANK})\s+({_CANCEL_PURPOSE}|[가-힣][^\s]*)(?=\s|$)")
+_AMENDMENT_PURPOSE = (
+    rf"{_RANK}\s*번\s*(?:{'|'.join(SENIOR_PREFIXES)})[^\s]*"
+    rf"(?:{'|'.join(AMENDMENT_MARKERS)})[^\s]*"
+)
+_ROW_START = re.compile(rf"^({_RANK})\s+({_CANCEL_PURPOSE}|{_AMENDMENT_PURPOSE}|[가-힣][^\s]*)(?=\s|$)")
 _BARE_RANK = re.compile(rf"^{_RANK}$")
 _CANCEL_TARGET = re.compile(rf"^({_RANK})\s*번")
 _RECEIPT_DATE = re.compile(r"([0-9]{4})년\s*([0-9]{1,2})월\s*([0-9]{1,2})일")

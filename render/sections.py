@@ -87,6 +87,8 @@ def _summary(
         status = "확인한 HUG 항목 중 판정 불가 있음"
     else:
         status = "확인한 HUG 항목 통과 · 추가 확인 필요(건물·대지 소유, 위반건축물 등)"
+    if any(item.rule == "U1" for item in findings):
+        status += " · 규칙이 다루지 않는 등기 기재 있음"
 
     counts = {line.item: line for line in ledger_lines if line.item in _COUNT_ITEMS}
     risk, check, unread = (counts[item] for item in _COUNT_ITEMS)

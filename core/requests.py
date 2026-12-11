@@ -54,16 +54,26 @@ def _supplement(rule: str, what: str, check: str, source_note: str) -> RequestTe
 SENIOR_GAPS = {
     "price": ("계약 조건에 주택가격이 없어요", "주택가격", "주택가격 근거(KB시세·공동주택가격 등)와 금액"),
     "eulgu": ("을구를 다 읽지 못했어요", "을구 전체", "말소사항 포함 등기부의 을구와 권리 금액"),
+    "amendment": ("을구 권리에 변경 기재가 있어요", "변경 후 권리 금액", "변경 등기를 반영한 을구 권리 금액"),
+    "unruled": ("을구에 규칙이 다루지 않는 권리가 있어요", "을구 권리 내용", "규칙이 다루지 않는 을구 권리의 내용과 금액"),
 }
 
 
 def senior_gap_request(rule: str, causes: tuple[str, ...]) -> RequestTemplate:
-    labels = "과 ".join(SENIOR_GAPS[cause][1] for cause in causes)
-    inputs = " · ".join(SENIOR_GAPS[cause][2] for cause in causes)
-    return _supplement(
-        rule, f"{labels}{object_particle(labels)} 넣어 다시 점검",
-        f"{inputs}{object_particle(inputs)} 넣어 다시 점검", "1-2",
-    )
+    supplement = [SENIOR_GAPS[cause] for cause in causes if cause in ("price", "eulgu")]
+    confirm = [SENIOR_GAPS[cause] for cause in causes if cause in ("amendment", "unruled")]
+    what, check = [], []
+    if supplement:
+        labels = "과 ".join(label for _, label, _ in supplement)
+        inputs = " · ".join(item for _, _, item in supplement)
+        what.append(f"{labels}{object_particle(labels)} 넣어 다시 점검")
+        check.append(f"{inputs}{object_particle(inputs)} 넣어 다시 점검")
+    if confirm:
+        labels = " · ".join(label for _, label, _ in confirm)
+        items = " · ".join(item for _, _, item in confirm)
+        what.append(f"{labels} 확인")
+        check.append(f"{items}{object_particle(items)} 임대인·중개사에게 확인")
+    return _supplement(rule, " · ".join(what), " · ".join(check), "1-2")
 
 
 # 갑구에 신탁이 있으면 등기부 소유자는 수탁자라 신분증 확인 대신 계약 권한을 묻는다.
@@ -113,6 +123,12 @@ REQUEST_TEMPLATES = (
         "신분증 진위와 등기부 소유자 이름 일치 여부 확인", "1-1",
     ),
     _supplement("O1", "갑구·임대인 입력 보완", "갑구 소유자와 계약서에 적힌 임대인 이름 확인", "1-1"),
+    RequestTemplate(
+        "U1", _CHECK, _HOUSE, "계약 전", "중개사",
+        "규칙이 다루지 않는 등기 기재의 현재 효력과 계약 영향 설명",
+        "법정 의무", "공인중개사법 제25조",
+        "해당 기재가 말소 예정인지, 보증금 반환과 계약 권한에 영향을 주는지 확인", "6-2",
+    ),
     RequestTemplate(
         "C1", _CHECK, _COMMON, "계약 전", "임대인",
         "확정일자 부여현황 정보 제공 요청과 미납 국세·지방세 열람 동의",

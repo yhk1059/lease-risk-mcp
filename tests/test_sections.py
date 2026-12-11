@@ -5,11 +5,33 @@ from intake.contract import parse_contract, split_input
 from intake.registry import fill_from_registry, parse_registry
 from ledger.builder import build_ledger, refs_for
 from render.requests import build_requests
-from render.sections import render_sections, summary_entries
+from pipeline import Analysis, analyze
+from render.sections import _summary, render_sections, summary_entries
 from rules.hug import (
     deposit_adjustment, house_price, ref_band, rule_h1, rule_h2, rule_h3, rule_h4, senior_sum,
 )
 from rules.other import rule_c, rule_d1, rule_o1, rule_p1, rule_t1
+
+
+@pytest.mark.parametrize(
+    ("scenario", "has_u1", "risk_count", "status"),
+    [
+        ("S1", False, 0, "확인한 HUG 항목 통과 · 추가 확인 필요(건물·대지 소유, 위반건축물 등)"),
+        ("S1", True, 0, "확인한 HUG 항목 통과 · 추가 확인 필요(건물·대지 소유, 위반건축물 등)"
+         " · 규칙이 다루지 않는 등기 기재 있음"),
+        ("S2", False, 1, "확인한 HUG 항목 중 미충족 있음"),
+        ("S2", True, 1, "확인한 HUG 항목 중 미충족 있음 · 규칙이 다루지 않는 등기 기재 있음"),
+    ],
+)
+def test_summary_with_and_without_unruled_entries(load_input, scenario, has_u1, risk_count, status):
+    raw = load_input(scenario)
+    if has_u1:
+        raw = raw.replace("【 을 구 】", "2 환매특약 2021년1월5일 제10002호 권리자 이가상\n【 을 구 】", 1)
+    analysis = analyze(raw)
+    assert isinstance(analysis, Analysis)
+    assert _summary(analysis.reg, analysis.findings, analysis.ledger).startswith(
+        f"위험 {risk_count}개 · 확인 필요 {7 if has_u1 else 6}개 · {status} · 읽지 못한 줄 0개"
+    )
 
 
 def _render(text):

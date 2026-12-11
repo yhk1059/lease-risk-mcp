@@ -138,9 +138,10 @@ def test_response_budget_on_actual_mcp_calls(load_input, variant):
                 assert lease["overflow"] and "자세히" in lease["report_md"]["headline"]
                 assert not any(lease[key] for key in ("requests", "agreements", "refs"))
             if variant == "purposes":
-                assert len(lease["entry_purposes"]) == 10
-                assert max(map(len, lease["entry_purposes"])) == 20
-                assert lease["entry_purposes_more"] == 393
+                assert lease["overflow"]
+                assert "(U1)" in lease["report_md"]["cards"]
+                assert lease["entry_purposes"] == []
+                assert lease["entry_purposes_more"] == 403
             aid = lease.get("analysis_id", "")
             for section in SECTIONS:
                 page = await call(client, "get_section", section=section, text=raw, analysis_id=aid)
