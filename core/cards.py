@@ -59,6 +59,16 @@ CHECK_CARDS = {
         "소유자 {owner} · 임대인 {landlord}",
         "임대인 칸에 계약서의 이름을 넣어 다시 점검",
     ),
+    "O2": CardTemplate(
+        "집주인이 여러 명이에요(공유)",
+        "{entries}",
+        "임대인에게 공유자 과반 동의서 받기",
+    ),
+    "L1": CardTemplate(
+        "을구에 임차권등기가 있어요",
+        "{entries}",
+        "중개사에게 반환·말소 여부 확인",
+    ),
     "U1": CardTemplate(
         "규칙이 다루지 않는 등기 기재가 있어요",
         "{entries}",

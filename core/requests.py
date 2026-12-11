@@ -56,12 +56,13 @@ SENIOR_GAPS = {
     "eulgu": ("을구를 다 읽지 못했어요", "을구 전체", "말소사항 포함 등기부의 을구와 권리 금액"),
     "amendment": ("을구 권리에 변경 기재가 있어요", "변경 후 권리 금액", "변경 등기를 반영한 을구 권리 금액"),
     "unruled": ("을구에 규칙이 다루지 않는 권리가 있어요", "을구 권리 내용", "규칙이 다루지 않는 을구 권리의 내용과 금액"),
+    "tenancy": ("을구에 임차권등기가 있어요", "임차권등기 보증금", "임차권등기의 보증금 반환·말소 여부"),
 }
 
 
 def senior_gap_request(rule: str, causes: tuple[str, ...]) -> RequestTemplate:
     supplement = [SENIOR_GAPS[cause] for cause in causes if cause in ("price", "eulgu")]
-    confirm = [SENIOR_GAPS[cause] for cause in causes if cause in ("amendment", "unruled")]
+    confirm = [SENIOR_GAPS[cause] for cause in causes if cause in ("amendment", "unruled", "tenancy")]
     what, check = [], []
     if supplement:
         labels = "과 ".join(label for _, label, _ in supplement)
@@ -123,6 +124,19 @@ REQUEST_TEMPLATES = (
         "신분증 진위와 등기부 소유자 이름 일치 여부 확인", "1-1",
     ),
     _supplement("O1", "갑구·임대인 입력 보완", "갑구 소유자와 계약서에 적힌 임대인 이름 확인", "1-1"),
+    RequestTemplate(
+        "O2", _CHECK, _HOUSE, "계약 전", "임대인",
+        "공유자 지분 과반의 임대 동의서와 계약 상대의 위임장", "법령 요건", "민법 제265조",
+        "공유자별 지분과 동의한 지분의 합이 절반을 넘는지, 대리 서명이면 위임 범위 확인",
+        "등기부 신호 2",
+    ),
+    RequestTemplate(
+        "L1", _CHECK, _HOUSE, "계약 전", "중개사",
+        "임차권등기의 보증금 반환·말소 여부와 겹치는 임차 부분 설명",
+        "법정 의무", "공인중개사법 제25조",
+        "보증금 반환과 말소 완료 여부, 이 등기 뒤 임차인은 소액임차인 최우선변제를 받지 못함(주택임대차보호법 제3조의3) 확인",
+        "등기부 신호 1",
+    ),
     RequestTemplate(
         "U1", _CHECK, _HOUSE, "계약 전", "중개사",
         "규칙이 다루지 않는 등기 기재의 현재 효력과 계약 영향 설명",

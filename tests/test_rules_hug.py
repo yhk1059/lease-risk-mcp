@@ -145,16 +145,18 @@ def test_active_right_without_amount_prevents_pass(load_input):
     assert not adjustment.entries
 
 
-def test_senior_sum_includes_lease_rights(load_input):
+def test_senior_sum_includes_lease_rights_in_known_subtotal(load_input):
     text = load_input("S2").replace(
         "-- 이 하 여 백 --",
         "2 전세권설정 2025년1월1일 전세금 금20,000,000원\n"
         "3 주택임차권등기 2025년2월1일 임차보증금 금10,000,000원\n-- 이 하 여 백 --",
     )
     _, reg = _read_input(text)
-    entries = hug.senior_sum(reg).entries
-    assert entries[-1].value == 90_000_000
-    assert entries[-1].input_keys == tuple(entry.key for entry in entries[:-1])
+    entries = {entry.key: entry for entry in hug.senior_sum(reg).entries}
+    assert entries["senior.total"].value is None
+    subtotal = entries["senior.known"]
+    assert subtotal.value == 90_000_000
+    assert subtotal.input_keys == ("senior.row.을구.1", "senior.row.을구.2", "senior.row.을구.3")
 
 
 def test_incomplete_section_keeps_known_risk(load_input):

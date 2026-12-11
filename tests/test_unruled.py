@@ -19,7 +19,7 @@ _SURFACE_RIGHT = "1 지상권설정 2021년2월1일 제10003호 지상권자 가
     ("소유권이전청구권가등기", "", True),
     ("2번가압류등기말소", "", True),
     ("환매특약", "", False),
-    ("등기명의인표시변경", "", False),
+    ("등기명의인표시변경", "", True),
 ])
 def test_gapgu_purpose_classification(purpose, raw, expected):
     assert purposes.is_known_gapgu(purpose, raw) is expected

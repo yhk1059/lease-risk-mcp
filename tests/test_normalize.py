@@ -49,7 +49,7 @@ def test_missing_deposit_reports_contract_header_in_original_message():
 
 def test_analysis_id_is_stable_and_ignores_only_the_detail_marker(load_input):
     text = load_input("S11")
-    assert RULES_VERSION == "1.2.0"
+    assert RULES_VERSION == "1.3.0"
     expected = sha256((text + RULES_VERSION).encode("utf-8")).hexdigest()[:16]
     assert [analysis_id(text) for _ in range(3)] == [expected] * 3
     assert len(expected) == 16

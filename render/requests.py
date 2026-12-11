@@ -15,7 +15,7 @@ def _source_lines(
             if row.section == "을구" and row.cancelled_by is None
             and f"senior.row.을구.{row.rank}" in key_to_ref
         )
-    if rule in ("H4", "T1", "U1"):
+    if rule in ("H4", "T1", "O2", "L1", "U1"):
         keys = set(finding.ledger_refs)
         return tuple(
             row.raw for row in reg.rows
@@ -75,8 +75,12 @@ def build_requests(
             for row in reg.rows
         ):
             template = H1_WITHOUT_MORTGAGE
-        if finding.rule == "O1" and finding.result == Result.NEEDS_CHECK and trust:
-            template = O1_CHECK_WITH_TRUST
+        if finding.rule == "O1" and finding.result == Result.NEEDS_CHECK:
+            # 공유 주택의 계약 권한은 O2 요청에서 확인한다.
+            if "O2" in by_rule:
+                continue
+            if trust:
+                template = O1_CHECK_WITH_TRUST
 
         linked = [finding, *(by_rule[rule] for rule in template.related_rules if rule in by_rule)]
         if template is gap_template:

@@ -2,7 +2,8 @@ from core.criteria import HUG_H4_MARKERS, REF_BANDS, Criterion, get, price_rule
 from core.models import ContractTerms, Finding, Registry, RegistryRow, Result, SectionState
 from core.money import format_permille, format_won
 from core.purposes import (
-    SENIOR_PREFIXES, is_cancellation, is_known_eulgu, is_senior_amendment, is_senior_base,
+    SENIOR_PREFIXES, is_cancellation, is_known_eulgu, is_name_change, is_restoration,
+    is_senior_amendment, is_senior_base, is_tenancy_registration,
 )
 from ledger.builder import LedgerEntry
 from rules.base import RuleOut, pass_result
@@ -75,10 +76,18 @@ def senior_sum(reg: Registry) -> RuleOut:
     amendments: dict[str, list[str]] = {}
     amendment_refs = []
     unruled = []
+    tenancy = []
     # 부기보다 앞에 나온 원래 권리도 합계에서 뺄 수 있도록 먼저 변경 기재를 찾는다.
     for row in rows.values():
         if row.cancelled_by is not None or is_cancellation(row.purpose):
             continue
+        if is_restoration(row.purpose):
+            unruled.append(_senior_source(row))
+            continue
+        if is_name_change(row.purpose):
+            continue
+        if is_tenancy_registration(row.purpose):
+            tenancy.append(_senior_source(row))
         base_rank, subentry, _ = row.rank.partition("-")
         senior_amendment = is_senior_amendment(row.purpose)
         if subentry or senior_amendment:
@@ -134,7 +143,7 @@ def senior_sum(reg: Registry) -> RuleOut:
             included_keys.append(key)
             amount += row.amount
 
-    if amendments or unruled:
+    if amendments or unruled or tenancy:
         if incomplete:
             entries.append(_entry("senior.gap.eulgu", "을구 또는 권리 금액 확인 필요",
                                   None, unit="", source="을구"))
@@ -144,6 +153,9 @@ def senior_sum(reg: Registry) -> RuleOut:
         if unruled:
             entries.append(_entry("senior.gap.unruled", "을구에 규칙이 다루지 않는 권리 있음",
                                   None, unit="", source=" · ".join(unruled)))
+        if tenancy:
+            entries.append(_entry("senior.gap.tenancy", "을구에 임차권등기 있음",
+                                  None, unit="", source=" · ".join(tenancy)))
         incomplete = True
 
     keys = tuple(included_keys)

@@ -1,11 +1,12 @@
 import re
+from collections import Counter
 from datetime import date
 from typing import Literal
 
 from core.masking import is_corporate
 from core.models import ContractTerms, FormatError, Registry, RegistryRow, SectionState
 from core.money import parse_amount
-from core.purposes import AMENDMENT_MARKERS, SENIOR_PREFIXES
+from core.purposes import AMENDMENT_MARKERS, SENIOR_PREFIXES, is_cancellation, is_restoration
 
 
 _SECTIONS = ("표제부", "갑구", "을구")
@@ -24,22 +25,29 @@ _REGION = re.compile(
     r"[가-힣]+[시도])\s+(?:[가-힣]+시\s+(?=[가-힣]+구\b))?[가-힣]+[시군구])(?:\s|$)"
 )
 _RANK = r"[0-9]+(?:-[0-9]+)?"
-_CANCEL_PURPOSE = rf"{_RANK}\s*번\s*[가-힣][가-힣\s()]*?말소"
+_CANCEL_PURPOSE = rf"{_RANK}\s*번\s*[가-힣][가-힣\s()]*?말소(?:회복)?"
 _AMENDMENT_PURPOSE = (
     rf"{_RANK}\s*번\s*(?:{'|'.join(SENIOR_PREFIXES)})[^\s]*"
     rf"(?:{'|'.join(AMENDMENT_MARKERS)})[^\s]*"
 )
-_ROW_START = re.compile(rf"^({_RANK})\s+({_CANCEL_PURPOSE}|{_AMENDMENT_PURPOSE}|[가-힣][^\s]*)(?=\s|$)")
+_AUCTION_PURPOSE = r"(?:강제|임의)\s+경매개시결정\S*"
+_ROW_START = re.compile(
+    rf"^({_RANK})\s+({_CANCEL_PURPOSE}|{_AMENDMENT_PURPOSE}|{_AUCTION_PURPOSE}|[가-힣]\S*)(?=\s|$)"
+)
 _BARE_RANK = re.compile(rf"^{_RANK}$")
 _CANCEL_TARGET = re.compile(rf"^({_RANK})\s*번")
+_RIGHT_SUFFIX = re.compile(r"(?:설정|보존|이전|변경|경정)$")
 _RECEIPT_DATE = re.compile(r"([0-9]{4})년\s*([0-9]{1,2})월\s*([0-9]{1,2})일")
 _RECEIPT_NO = re.compile(r"제\s*([0-9]+)\s*호")
 _AMOUNT = re.compile(r"금\s*([0-9][0-9,]*)\s*원")
+_EULGU_AMOUNT = re.compile(rf"(?<!\S)(?:채권최고액|전세금|임차보증금)\s*({_AMOUNT.pattern})")
 _HOLDER_LABEL = r"소유자|근저당권자|전세권자|임차권자|채권자|수탁자|가등기권자|권리자"
 _HOLDER = re.compile(rf"(?<!\S)({_HOLDER_LABEL})(?:\s*:\s*|\s+)")
+_TRAILING_HOLDER_LABEL = re.compile(rf"(?<!\S)(?:{_HOLDER_LABEL})\s*:?$")
 _HOLDER_END = re.compile(
     rf"\s+(?=[0-9]{{6}}-[0-9*]{{7}}|(?:{_HOLDER_LABEL}|신탁원부|주소|채권최고액|청구금액)(?:\s|:|$))"
 )
+_SHARE_HOLDER = re.compile(r"(?<!\S)([가-힣]+)\s+[0-9]{6}-[0-9*]{7}(?!\S)")
 _EMPTY_NOTICE = "기록사항 없음"
 
 
@@ -65,14 +73,26 @@ def _holder_name(text: str) -> str | None:
 
 def registry_holder_names(reg: Registry) -> set[str]:
     """판정에 쓰지 않은 기재에서도 가리기에 필요한 권리자 이름을 읽는다."""
+    unread = dict(reg.unread_lines)
     sources = [
         *(" ".join(row.raw.split()) for row in reg.rows),
-        *(raw.strip() for _, raw in reg.unread_lines),
+        *(raw.strip() for raw in unread.values()),
     ]
-    return {
+    # 중복 순위로 제외된 행에서도 다음 줄로 넘어간 권리자 이름을 가린다.
+    for number, raw in unread.items():
+        following = unread.get(number + 1, "").strip()
+        if following and not _ROW_START.match(following) and _TRAILING_HOLDER_LABEL.search(raw.rstrip()):
+            sources.append(f"{raw.rstrip()} {following}")
+    names = {
         name for source in sources for label in _HOLDER.finditer(source)
         if (name := _holder_name(source[label.end():])) is not None
     }
+    # 공유자마다 권리자 표지가 반복되지 않아도 원문 인용에서는 이름을 가린다.
+    names.update(
+        name for source in sources if "공유자" in source or "지분" in source
+        for name in _SHARE_HOLDER.findall(source)
+    )
+    return names
 
 
 def _read_rights(
@@ -88,15 +108,27 @@ def _read_rights(
         else:
             unread.append(line)
 
+    rank_counts = Counter(start[1] for start, _ in groups)
     rows: list[RegistryRow] = []
     for start, group in groups:
-        number = group[0][0]
         rank, purpose = start.groups()
+        if rank_counts[rank] > 1:
+            # 같은 순위의 행은 대상을 확정할 수 없어 원본 줄만 남긴다.
+            unread.extend(group)
+            continue
+        number = group[0][0]
         raw = "\n".join(line for _, line in group)
         details = " ".join(raw.lstrip()[start.end():].split())
+        if purpose.startswith(("강제", "임의")):
+            purpose = "".join(purpose.split())
         receipt_date = _RECEIPT_DATE.search(details)
         receipt_no = _RECEIPT_NO.search(details)
-        amount = _AMOUNT.search(details)
+        if section == "을구":
+            labeled_amount = _EULGU_AMOUNT.search(details)
+            amount = labeled_amount[1] if labeled_amount else None
+        else:
+            first_amount = _AMOUNT.search(details)
+            amount = first_amount[0] if first_amount else None
 
         parsed_date = parsed_amount = None
         invalid_value = False
@@ -107,7 +139,7 @@ def _read_rights(
             invalid_value = True
         try:
             if amount:
-                parsed_amount = parse_amount(amount[0])
+                parsed_amount = parse_amount(amount)
         except ValueError:
             invalid_value = True
         # 순위번호만 있는 줄이 이어지거나 접수번호·금액이 두 번 나오면 다른 등기가 흡수된 것일 수 있다.
@@ -129,15 +161,26 @@ def _read_rights(
     by_rank = {row.rank: index for index, row in enumerate(rows)}
     source_by_line = dict(lines)
     for row in rows:
-        target = _CANCEL_TARGET.match(row.purpose) if row.purpose.endswith("말소") else None
-        if target:
-            index = by_rank.get(target[1])
-            if index is None or target[1] == row.rank:
+        cancellation = is_cancellation(row.purpose)
+        if not cancellation and not is_restoration(row.purpose):
+            continue
+        target = _CANCEL_TARGET.match(row.purpose)
+        if target is None:
+            continue
+        index = by_rank.get(target[1])
+        if target[1] == row.rank:
+            index = None
+        if cancellation:
+            right = _RIGHT_SUFFIX.sub("", rows[index].purpose) if index is not None else ""
+            cancellation_purpose = "".join(row.purpose[target.end():].split())
+            if index is None or not right or right not in cancellation_purpose:
                 line = (row.line_start, source_by_line[row.line_start])
                 if line not in unread:
                     unread.append(line)
             else:
                 rows[index] = rows[index].model_copy(update={"cancelled_by": row.rank})
+        elif index is not None and rows[index].cancelled_by is not None:
+            rows[index] = rows[index].model_copy(update={"cancelled_by": None})
     return rows, unread
 
 

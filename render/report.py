@@ -34,7 +34,7 @@ def _headline(analysis: Analysis, ledger: dict[str, LedgerLine]) -> str:
         opening = "점검을 끝내지 못했어요."
     elif undetermined:
         opening = "판정하지 못한 항목이 있어요."
-    elif any(item.rule == "U1" for item in analysis.findings):
+    elif any(item.rule in ("U1", "L1", "O2") for item in analysis.findings):
         opening = "송금 전에 확인할 등기 기재가 있어요."
     else:
         opening = "확인한 HUG 항목은 통과했어요. 남은 확인이 있어요."
@@ -83,14 +83,14 @@ def _cards(analysis: Analysis, ledger: dict[str, LedgerLine], by_ref: dict[str, 
             title = UNDETERMINED_TITLES[rule]
             evidence, action = finding.title, requests[finding.id].check
         elif finding.result == Result.NEEDS_CHECK and rule in CHECK_CARDS:
-            if rule == "T1" and owner_risk:
+            if (rule == "T1" and owner_risk) or (rule == "O1" and finding.id not in requests):
                 continue
             template = CHECK_CARDS[rule]
             title, action = template.title, template.action
-            if rule == "U1":
+            if rule in ("U1", "L1", "O2"):
                 entries = (by_ref[ref] for ref in finding.ledger_refs)
                 evidence = template.evidence.format(entries=" · ".join(
-                    f"{line.source.partition(' · ')[0]} {line.item}" for line in entries
+                    f"{' '.join(line.source.split(maxsplit=2)[:2])} {line.item}" for line in entries
                 ))
             else:
                 evidence = template.evidence.format(
